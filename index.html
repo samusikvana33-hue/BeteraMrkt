@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mechagram Market</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0f0f1a;
+    color: #fff;
+    overflow-x: hidden;
+    padding-bottom: 80px;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 100;
+    background: linear-gradient(180deg, #1a1a2e 0%, #16162a 100%);
+    padding: 12px 16px;
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid #2a2a45;
+  }
+  .logo { font-weight: 800; font-size: 18px; background: linear-gradient(90deg, #ffd700, #ff9500); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .balance { background: #2a2a45; padding: 6px 12px; border-radius: 20px; font-weight: 600; font-size: 14px; }
+  .balance span { color: #ffd700; }
+
+  .view { display: none; padding: 16px; animation: fadeIn .2s; }
+  .view.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .nav {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #16162a; border-top: 1px solid #2a2a45;
+    display: flex; padding: 8px 0 env(safe-area-inset-bottom);
+    z-index: 100;
+  }
+  .nav button {
+    flex: 1; background: none; border: none; color: #666;
+    font-size: 11px; padding: 6px 2px; display: flex; flex-direction: column;
+    align-items: center; gap: 3px; cursor: pointer;
+  }
+  .nav button.active { color: #ffd700; }
+  .nav button .ico { font-size: 20px; }
+
+  h2 { font-size: 20px; margin-bottom: 12px; }
+  .sub { color: #888; font-size: 13px; margin-bottom: 16px; }
+
+  /* Marketplace */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gift {
+    background: linear-gradient(135deg, #2a2a45, #1e1e35);
+    border-radius: 14px; padding: 14px; border: 1px solid #33335a;
+    position: relative; overflow: hidden; cursor: pointer;
+  }
+  .gift::before {
+    content: ''; position: absolute; top: -50%; right: -50%; width: 100%; height: 100%;
+    background: radial-gradient(circle, rgba(255,215,0,.15), transparent 70%);
+  }
+  .gift-emoji { font-size: 40px; margin-bottom: 8px; display: block; }
+  .gift-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .gift-price { color: #ffd700; font-weight: 700; font-size: 13px; }
+  .rarity { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; }
+  .r-common { color: #888; }
+  .r-rare { color: #4a9eff; }
+  .r-epic { color: #b84aff; }
+  .r-legend { color: #ff9500; }
+
+  /* Games common */
+  .panel { background: #1a1a2e; border-radius: 16px; padding: 16px; margin-bottom: 14px; border: 1px solid #2a2a45; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  input[type=number] {
+    background: #0f0f1a; border: 1px solid #33335a; color: #fff;
+    padding: 12px; border-radius: 10px; flex: 1; font-size: 15px; width: 100%;
+  }
+  input[type=number]:focus { outline: none; border-color: #ffd700; }
+  .btn {
+    background: linear-gradient(135deg, #ffd700, #ff9500);
+    color: #000; border: none; padding: 12px 18px; border-radius: 10px;
+    font-weight: 700; font-size: 14px; cursor: pointer; width: 100%;
+    transition: transform .1s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.sec { background: #2a2a45; color: #fff; }
+  .btn.danger { background: linear-gradient(135deg, #ff4a4a, #cc0000); color: #fff; }
+
+  /* Crash */
+  .crash-area {
+    height: 260px; background: radial-gradient(circle at 50% 100%, #1e1e35, #0f0f1a);
+    border-radius: 14px; position: relative; overflow: hidden;
+    margin-bottom: 12px; border: 1px solid #2a2a45;
+  }
+  .plane { position: absolute; font-size: 36px; bottom: 20px; left: 20px; transition: all .4s linear; }
+  .multiplier { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 52px; font-weight: 800; color: #ffd700; }
+  .multiplier.crashed { color: #ff4a4a; animation: shake .4s; }
+  @keyframes shake { 0%,100%{transform:translate(-50%,-50%) rotate(0)} 25%{transform:translate(-50%,-50%) rotate(-5deg)} 75%{transform:translate(-50%,-50%) rotate(5deg)} }
+
+  /* Mines */
+  .mines-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0; }
+  .mine-cell {
+    aspect-ratio: 1; background: #2a2a45; border-radius: 10px; border: 1px solid #33335a;
+    font-size: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: background .15s;
+  }
+  .mine-cell:active { background: #3a3a55; }
+  .mine-cell.star { background: linear-gradient(135deg, #ffd70033, #ff950033); border-color: #ffd700; }
+  .mine-cell.bomb { background: linear-gradient(135deg, #ff4a4a55, #cc000055); border-color: #ff4a4a; }
+
+  /* Ladder */
+  .ladder { display: flex; flex-direction: column-reverse; gap: 8px; margin: 12px 0; }
+  .step {
+    padding: 14px; background: #2a2a45; border-radius: 10px; display: flex;
+    justify-content: space-between; align-items: center; border: 1px solid #33335a;
+    transition: all .2s;
+  }
+  .step.done { background: linear-gradient(135deg, #ffd70033, #ff950033); border-color: #ffd700; }
+  .step.current { border-color: #ffd700; box-shadow: 0 0 12px #ffd70055; }
+  .step .mult { color: #ffd700; font-weight: 700; }
+
+  /* Cases */
+  .cases-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .case-card {
+    background: linear-gradient(135deg, #2a2a45, #1e1e35);
+    border-radius: 14px; padding: 16px; text-align: center; cursor: pointer;
+    border: 1px solid #33335a; transition: transform .15s;
+  }
+  .case-card:active { transform: scale(.96); }
+  .case-card .ci { font-size: 44px; }
+  .case-card .cn { font-weight: 600; margin: 6px 0; }
+  .case-card .cp { color: #ffd700; font-weight: 700; font-size: 13px; }
+
+  .reel-wrap {
+    overflow: hidden; background: #0f0f1a; border-radius: 12px;
+    padding: 12px 0; margin: 12px 0; border: 1px solid #2a2a45;
+    position: relative;
+  }
+  .reel { display: flex; gap: 10px; transition: transform 3s cubic-bezier(.15,.9,.2,1); }
+  .reel-item {
+    min-width: 80px; height: 80px; background: #1e1e35; border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1px solid #33335a; font-size: 28px;
+  }
+  .reel-item.win { background: linear-gradient(135deg, #ffd70033, #ff950033); border-color: #ffd700; }
+  .reel-marker {
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 2px;
+    background: #ffd700; box-shadow: 0 0 10px #ffd700; z-index: 2;
+  }
+
+  .toast {
+    position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+    background: #2a2a45; padding: 12px 20px; border-radius: 10px;
+    font-size: 14px; z-index: 999; opacity: 0; pointer-events: none;
+    transition: opacity .3s; border: 1px solid #ffd700;
+  }
+  .toast.show { opacity: 1; }
+  .toast.win { border-color: #4aff88; }
+  .toast.lose { border-color: #ff4a4a; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">⭐ MECHA MARKET</div>
+  <div class="balance">Баланс: <span id="bal">1000</span>⭐</div>
+</div>
+
+<!-- МАРКЕТ -->
+<div class="view active" id="view-market">
+  <h2>🛍 Маркетплейс</h2>
+  <p class="sub">Покупай и продавай эксклюзивные подарки</p>
+  <div class="grid" id="giftGrid"></div>
+</div>
+
+<!-- CRASH -->
+<div class="view" id="view-crash">
+  <h2>✈️ Самолётик</h2>
+  <p class="sub">Ставка растёт — успей забрать до краха!</p>
+  <div class="crash-area">
+    <div class="plane" id="plane">✈️</div>
+    <div class="multiplier" id="crashMult">1.00x</div>
+  </div>
+  <div class="panel">
+    <div class="row" style="margin-bottom:10px">
+      <input type="number" id="crashBet" value="50" min="1">
+    </div>
+    <button class="btn" id="crashBtn">🚀 Запустить</button>
+  </div>
+</div>
+
+<!-- MINES -->
+<div class="view" id="view-mines">
+  <h2>💣 Бомбы</h2>
+  <p class="sub">Открывай звёзды, избегай бомб</p>
+  <div class="panel" style="text-align:center">
+    <div style="font-size:32px;font-weight:800;color:#ffd700" id="minesMult">1.00x</div>
+    <div class="mines-grid" id="minesGrid"></div>
+    <div class="row" style="margin-bottom:10px">
+      <input type="number" id="minesBet" value="50" min="1">
+    </div>
+    <button class="btn" id="minesStart">🎮 Начать</button>
+    <button class="btn sec" id="minesCashout" style="display:none;margin-top:8px">💰 Забрать</button>
+  </div>
+</div>
+
+<!-- LADDER -->
+<div class="view" id="view-ladder">
+  <h2>🪜 Лесенка</h2>
+  <p class="sub">Поднимайся выше — множитель растёт, риск тоже</p>
+  <div class="panel">
+    <div class="ladder" id="ladderList"></div>
+    <div class="row" style="margin-bottom:10px">
+      <input type="number" id="ladderBet" value="50" min="1">
+    </div>
+    <button class="btn" id="ladderStart">🎯 Начать</button>
+    <button class="btn sec" id="ladderCashout" style="display:none;margin-top:8px">💰 Забрать</button>
+  </div>
+</div>
+
+<!-- CASES -->
+<div class="view" id="view-cases">
+  <h2>📦 Кейсы</h2>
+  <p class="sub">Открывай кейсы и получай звёзды и подарки</p>
+  <div class="cases-list" id="casesList"></div>
+  <div class="reel-wrap" id="reelWrap" style="display:none">
+    <div class="reel-marker"></div>
+    <div class="reel" id="reel"></div>
+  </div>
+</div>
+
+<!-- NAV -->
+<div class="nav">
+  <button class="active" data-view="market"><span class="ico">🛍</span>Маркет</button>
+  <button data-view="crash"><span class="ico">✈️</span>Crash</button>
+  <button data-view="mines"><span class="ico">💣</span>Mines</button>
+  <button data-view="ladder"><span class="ico">🪜</span>Лесенка</button>
+  <button data-view="cases"><span class="ico">📦</span>Кейсы</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ========== TELEGRAM ==========
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); tg.setHeaderColor?.('#0f0f1a'); tg.setBackgroundColor?.('#0f0f1a'); }
+
+// ========== BALANCE ==========
+let balance = parseInt(localStorage.getItem('balance') || '1000');
+function updateBalance(delta) {
+  balance = Math.max(0, balance + delta);
+  localStorage.setItem('balance', balance);
+  document.getElementById('bal').textContent = balance;
+}
+function getBalance() { return balance; }
+updateBalance(0);
+
+// ========== TOAST ==========
+function toast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show ' + type;
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.className = 'toast', 2500);
+}
+
+// ========== NAV ==========
+document.querySelectorAll('.nav button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('view-' + btn.dataset.view).classList.add('active');
+  };
+});
+
+// ========== MARKET ==========
+const gifts = [
+  { emoji: '🎁', name: 'Золотая звезда', price: 500, rarity: 'Legendary', rc: 'r-legend' },
+  { emoji: '💎', name: 'Алмаз', price: 250, rarity: 'Epic', rc: 'r-epic' },
+  { emoji: '🐻', name: 'Мишка Тедди', price: 150, rarity: 'Rare', rc: 'r-rare' },
+  { emoji: '🌹', name: 'Роза', price: 80, rarity: 'Rare', rc: 'r-rare' },
+  { emoji: '🚀', name: 'Ракета', price: 300, rarity: 'Epic', rc: 'r-epic' },
+  { emoji: '🍀', name: 'Клевер', price: 60, rarity: 'Common', rc: 'r-common' },
+];
+const giftGrid = document.getElementById('giftGrid');
+gifts.forEach(g => {
+  const d = document.createElement('div');
+  d.className = 'gift';
+  d.innerHTML = `<span class="gift-emoji">${g.emoji}</span>
+    <div class="gift-name">${g.name}</div>
+    <div class="gift-price">${g.price} ⭐</div>
+    <div class="rarity ${g.rc}">${g.rarity}</div>`;
+  d.onclick = () => {
+    if (getBalance() >= g.price) {
+      updateBalance(-g.price);
+      toast(`Куплено: ${g.name}!`, 'win');
+    } else toast('Недостаточно звёзд', 'lose');
+  };
+  giftGrid.appendChild(d);
+});
+
+// ========== CRASH ==========
+let crashRunning = false, crashInterval = null, crashMult = 1, crashCrashAt = 0, crashBetVal = 0;
+const crashBtn = document.getElementById('crashBtn');
+const crashMultEl = document.getElementById('crashMult');
+const planeEl = document.getElementById('plane');
+
+function resetCrash() {
+  crashMult = 1;
+  crashMultEl.textContent = '1.00x';
+  crashMultEl.classList.remove('crashed');
+  planeEl.style.bottom = '20px';
+  planeEl.style.left = '20px';
+}
+
+crashBtn.onclick = () => {
+  if (crashRunning) {
+    // cashout
+    clearInterval(crashInterval);
+    crashRunning = false;
+    const win = Math.floor(crashBetVal * crashMult);
+    updateBalance(win);
+    toast(`Забрал ${win}⭐ на ${crashMult.toFixed(2)}x!`, 'win');
+    crashBtn.textContent = '🚀 Запустить';
+    return;
+  }
+  crashBetVal = parseInt(document.getElementById('crashBet').value) || 0;
+  if (crashBetVal < 1 || crashBetVal > getBalance()) return toast('Некорректная ставка', 'lose');
+  updateBalance(-crashBetVal);
+  resetCrash();
+  crashRunning = true;
+  crashBtn.textContent = '💰 Забрать';
+  // случайная точка краха: 1.2..5.0
+  crashCrashAt = 1.2 + Math.random() * 3.8;
+  crashInterval = setInterval(() => {
+    crashMult += 0.03;
+    const pos = Math.min((crashMult - 1) * 40, 200);
+    planeEl.style.bottom = (20 + pos) + 'px';
+    planeEl.style.left = (20 + pos * 1.2) + 'px';
+    crashMultEl.textContent = crashMult.toFixed(2) + 'x';
+    if (crashMult >= crashCrashAt) {
+      clearInterval(crashInterval);
+      crashRunning = false;
+      crashMultEl.textContent = crashMult.toFixed(2) + 'x 💥';
+      crashMultEl.classList.add('crashed');
+      crashBtn.textContent = '🚀 Запустить';
+      toast(`Крах! Потеряно ${crashBetVal}⭐`, 'lose');
+      setTimeout(resetCrash, 2000);
+    }
+  }, 100);
+};
+
+// ========== MINES ==========
+const minesGrid = document.getElementById('minesGrid');
+const minesMultEl = document.getElementById('minesMult');
+const minesStartBtn = document.getElementById('minesStart');
+const minesCashoutBtn = document.getElementById('minesCashout');
+let minesActive = false, minesBombs = [], minesRevealed = 0, minesBet = 0;
+
+function buildMinesGrid() {
+  minesGrid.innerHTML = '';
+  for (let i = 0; i < 25; i++) {
+    const c = document.createElement('div');
+    c.className = 'mine-cell';
+    c.dataset.i = i;
+    c.onclick = () => clickMine(i, c);
+    minesGrid.appendChild(c);
+  }
+}
+
+function clickMine(i, cell) {
+  if (!minesActive || cell.classList.contains('star') || cell.classList.contains('bomb')) return;
+  if (minesBombs.includes(i)) {
+    cell.textContent = '💣'; cell.classList.add('bomb');
+    minesActive = false;
+    minesStartBtn.style.display = 'block';
+    minesCashoutBtn.style.display = 'none';
+    toast(`Взрыв! Потеряно ${minesBet}⭐`, 'lose');
+    setTimeout(() => { minesGrid.querySelectorAll('.mine-cell').forEach(c => { if (!c.classList.contains('bomb')) c.textContent = ''; }); }, 1500);
+    return;
+  }
+  cell.textContent = '⭐'; cell.classList.add('star');
+  minesRevealed++;
+  const mult = +(Math.pow(1.2, minesRevealed)).toFixed(2);
+  minesMultEl.textContent = mult.toFixed(2) + 'x';
+}
+
+minesStartBtn.onclick = () => {
+  minesBet = parseInt(document.getElementById('minesBet').value) || 0;
+  if (minesBet < 1 || minesBet > getBalance()) return toast('Некорректная ставка', 'lose');
+  updateBalance(-minesBet);
+  buildMinesGrid();
+  minesBombs = [];
+  while (minesBombs.length < 3) {
+    const r = Math.floor(Math.random() * 25);
+    if (!minesBombs.includes(r)) minesBombs.push(r);
+  }
+  minesRevealed = 0;
+  minesActive = true;
+  minesMultEl.textContent = '1.00x';
+  minesStartBtn.style.display = 'none';
+  minesCashoutBtn.style.display = 'block';
+};
+
+minesCashoutBtn.onclick = () => {
+  if (!minesActive) return;
+  const mult = Math.pow(1.2, minesRevealed);
+  const win = Math.floor(minesBet * mult);
+  updateBalance(win);
+  minesActive = false;
+  minesStartBtn.style.display = 'block';
+  minesCashoutBtn.style.display = 'none';
+  toast(`Забрал ${win}⭐!`, 'win');
+};
+
+// ========== LADDER ==========
+const ladderSteps = [1.2, 1.5, 2, 3, 5, 8, 13, 21, 34, 55];
+const ladderList = document.getElementById('ladderList');
+const ladderStartBtn = document.getElementById('ladderStart');
+const ladderCashoutBtn = document.getElementById('ladderCashout');
+let ladderActive = false, ladderCurrent = -1, ladderBetVal2 = 0;
+
+function renderLadder() {
+  ladderList.innerHTML = '';
+  ladderSteps.forEach((m, i) => {
+    const s = document.createElement('div');
+    s.className = 'step' + (i <= ladderCurrent ? ' done' : '') + (i === ladderCurrent + 1 && ladderActive ? ' current' : '');
+    s.innerHTML = `<span>Шаг ${i + 1}</span><span class="mult">${m}x</span>`;
+    if (ladderActive && i === ladderCurrent + 1) {
+      s.onclick = () => climbLadder(i);
+    }
+    ladderList.appendChild(s);
+  });
+}
+
+function climbLadder(i) {
+  if (!ladderActive || i !== ladderCurrent + 1) return;
+  // шанс провала 30%
+  if (Math.random() < 0.3) {
+    ladderActive = false;
+    ladderCurrent = -1;
+    toast(`Упал! Потеряно ${ladderBetVal2}⭐`, 'lose');
+    ladderStartBtn.style.display = 'block';
+    ladderCashoutBtn.style.display = 'none';
+    renderLadder();
+    return;
+  }
+  ladderCurrent = i;
+  renderLadder();
+  if (ladderCurrent === ladderSteps.length - 1) {
+    const win = Math.floor(ladderBetVal2 * ladderSteps[ladderCurrent]);
+    updateBalance(win);
+    toast(`Дошёл до вершины! ${win}⭐`, 'win');
+    ladderActive = false;
+    ladderStartBtn.style.display = 'block';
+    ladderCashoutBtn.style.display = 'none';
+  }
+}
+
+ladderStartBtn.onclick = () => {
+  ladderBetVal2 = parseInt(document.getElementById('ladderBet').value) || 0;
+  if (ladderBetVal2 < 1 || ladderBetVal2 > getBalance()) return toast('Некорректная ставка', 'lose');
+  updateBalance(-ladderBetVal2);
+  ladderActive = true;
+  ladderCurrent = -1;
+  ladderStartBtn.style.display = 'none';
+  ladderCashoutBtn.style.display = 'block';
+  renderLadder();
+};
+
+ladderCashoutBtn.onclick = () => {
+  if (!ladderActive || ladderCurrent < 0) return toast('Ещё не поднялся', 'lose');
+  const win = Math.floor(ladderBetVal2 * ladderSteps[ladderCurrent]);
+  updateBalance(win);
+  toast(`Забрал ${win}⭐!`, 'win');
+  ladderActive = false;
+  ladderStartBtn.style.display = 'block';
+  ladderCashoutBtn.style.display = 'none';
+  renderLadder();
+};
+
+renderLadder();
+
+// ========== CASES ==========
+const casesList = document.getElementById('casesList');
+const reelWrap = document.getElementById('reelWrap');
+const reelEl = document.getElementById('reel');
+const cases = [
+  { name: 'Стартовый', emoji: '📦', price: 50, rewards: [10, 20, 30, 50, 80, 100] },
+  { name: 'Серебряный', emoji: '🎁', price: 150, rewards: [50, 100, 150, 200, 300, 500] },
+  { name: 'Золотой', emoji: '💎', price: 500, rewards: [200, 300, 500, 800, 1200, 2000] },
+  { name: 'Легендарный', emoji: '👑', price: 1500, rewards: [800, 1500, 2500, 4000, 7000, 15000] },
+];
+
+cases.forEach(cs => {
+  const d = document.createElement('div');
+  d.className = 'case-card';
+  d.innerHTML = `<div class="ci">${cs.emoji}</div><div class="cn">${cs.name}</div><div class="cp">${cs.price} ⭐</div>`;
+  d.onclick = () => openCase(cs);
+  casesList.appendChild(d);
+});
+
+let spinning = false;
+function openCase(cs) {
+  if (spinning) return;
+  if (getBalance() < cs.price) return toast('Недостаточно звёзд', 'lose');
+  updateBalance(-cs.price);
+  spinning = true;
+  reelWrap.style.display = 'block';
+  reelEl.innerHTML = '';
+  // генерим 40 случайных наград + победный
+  const win = cs.rewards[Math.floor(Math.random() * cs.rewards.length)];
+  const items = [];
+  for (let i = 0; i < 40; i++) {
+    const r = cs.rewards[Math.floor(Math.random() * cs.rewards.length)];
+    items.push({ emoji: r >= 1000 ? '💎' : r >= 300 ? '⭐' : '✨', text: r });
+  }
+  items[30] = { emoji: '🏆', text: win, win: true };
+  items.forEach(it => {
+    const el = document.createElement('div');
+    el.className = 'reel-item' + (it.win ? ' win' : '');
+    el.innerHTML = `<div>${it.emoji}</div><div style="font-size:12px;color:#ffd700;margin-top:2px">${it.text}</div>`;
+    reelEl.appendChild(el);
+  });
+  reelEl.style.transition = 'none';
+  reelEl.style.transform = 'translateX(0)';
+  // прокрутка до 30-го элемента
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      const itemW = 90; // 80 width + 10 gap
+      const shift = itemW * 30 - window.innerWidth / 2 + 40;
+      reelEl.style.transition = 'transform 3s cubic-bezier(.15,.9,.2,1)';
+      reelEl.style.transform = `translateX(-${shift}px)`;
+    });
+  });
+  setTimeout(() => {
+    updateBalance(win);
+    toast(`Выпало ${win}⭐!`, 'win');
+    spinning = false;
+  }, 3100);
+}
+
+buildMinesGrid();
+console.log('✅ Mechagram Market загружен');
+</script>
+</body>
+  </html>
